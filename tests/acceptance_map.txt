@@ -254,6 +254,8 @@
 1 tst_conversion_engine legacyGyroCorrected
 1 tst_smoke importFs2Sensor
 1 tst_importer neverStampsSchema
+1 tst_importer crlfLineEndings
+1 tst_importer doubledCarriageReturns
 
 # 2 - SCHEMA_VER 2 file unchanged
 2 tst_source_layer schema2FileIsLiteral

@@ -48,6 +48,19 @@ QVector<QString> splitFields(QStringView text)
     return fields;
 }
 
+// The one line reader of the parse. QTextStream drops "\n" and "\r\n"; a
+// recording re-saved on a Mac, or through any text-mode stream on Windows,
+// ends every line in "\r\r\n", and the carriage return that leaves behind
+// would attach itself to the last column's name and hide that column. A
+// trailing carriage return is never part of a value, so every one is dropped.
+QString readLine(QTextStream &in)
+{
+    QString line = in.readLine();
+    while (line.endsWith(QLatin1Char('\r')))
+        line.chop(1);
+    return line;
+}
+
 } // namespace
 
 bool DataImporter::parseFile(const QString& fileName, ParsedFile& out) {
@@ -303,7 +316,7 @@ bool DataImporter::importSimple(QTextStream& in, StagedFile& staged, const QStri
 
     // Line 1: column names. Empty parts are kept: dropping one would silently
     // shift every later column under the wrong name.
-    sensor.columns = splitFields(in.readLine());
+    sensor.columns = splitFields(readLine(in));
     for (int i = 0; i < sensor.columns.size(); ++i) {
         const QString &column = sensor.columns[i];
         if (column.isEmpty()) {
@@ -318,7 +331,7 @@ bool DataImporter::importSimple(QTextStream& in, StagedFile& staged, const QStri
     // Line 2: units, verbatim (the parenthesized FS1 form included). A file
     // that ends after the column line is valid and has no rows.
     if (!in.atEnd()) {
-        sensor.units = splitFields(in.readLine());
+        sensor.units = splitFields(readLine(in));
         sensor.hasUnitLine = true;
         if (sensor.units.size() > sensor.columns.size()) {
             return structuralError(2, QStringLiteral("unit line has more units than columns"));
@@ -330,7 +343,7 @@ bool DataImporter::importSimple(QTextStream& in, StagedFile& staged, const QStri
 
     // Data lines
     while (!in.atEnd()) {
-        importDataRow(in.readLine(), staged, sensorName);
+        importDataRow(readLine(in), staged, sensorName);
     }
 
     return true;
@@ -342,7 +355,7 @@ bool DataImporter::importFS2(QTextStream& in, StagedFile& staged) {
 
     // Header lines, up to and including $DATA
     while (!in.atEnd() && (section == FS_Section::HEADER)) {
-        const QString line = in.readLine();
+        const QString line = readLine(in);
         ++lineNumber;
         if (!importHeaderRow(line, lineNumber, staged, section)) {
             return false;
@@ -378,7 +391,7 @@ bool DataImporter::importFS2(QTextStream& in, StagedFile& staged) {
 
     // Data lines
     while (!in.atEnd()) {
-        importDataRow(in.readLine(), staged, QString());
+        importDataRow(readLine(in), staged, QString());
     }
 
     return true;

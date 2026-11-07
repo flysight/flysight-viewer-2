@@ -69,6 +69,13 @@ Malformed or truncated data rows (for example the last line after a power
 loss) are **tolerated**: they are skipped and counted in one log line. A file
 with a header and no rows is valid.
 
+Lines may end in LF or CRLF. Trailing carriage returns are dropped from every
+line, so a recording opened and saved again on a Mac (or written through a
+text-mode stream on Windows), whose lines end in `\r\r\n`, imports exactly as
+the original does; without this the stray `\r` became part of the last
+column's name (`numSV` in a FlySight 1 file) and that column never matched
+its plot.
+
 ### Sensor configuration keys
 
 How the sensors were configured is stated by `$VAR` lines, one per setting,

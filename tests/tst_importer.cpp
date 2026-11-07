@@ -2,7 +2,8 @@
 // exactly as recorded, nothing stamped), what it rejects (unsupported
 // SCHEMA_VER, a malformed sensor configuration value, structural header
 // errors) without touching the target session, and what it tolerates
-// (malformed data rows). Every expectation is a literal.
+// (malformed data rows, any line ending, the doubled carriage return of a
+// re-saved file). Every expectation is a literal.
 //
 // Acceptance 3 (a file declaring SCHEMA_VER 3 / abc is rejected and the target
 // session is unmodified) is demonstrated here at the importer level, and so
@@ -97,6 +98,7 @@ private slots:
     void fs1WithoutUnitLine();
     void customColumnsAndSensors();
     void crlfLineEndings();
+    void doubledCarriageReturns();
     void existingErrorsUnchanged();
 
     // parse result versus session creation
@@ -819,6 +821,53 @@ void ImporterTest::crlfLineEndings()
     QCOMPARE(crlf.getAttribute("DEVICE_ID").toString(), QStringLiteral("test-device"));
     QCOMPARE(crlf.sourceMeasurement("IMU", "temperature"), QVector<double>({40.0}));
     QCOMPARE(crlf.sourceMeasurement("IMU", "wx"), QVector<double>({62.5}));
+}
+
+// A recording opened and saved again on a Mac, or written through a text-mode
+// stream on Windows, ends every line in "\r\r\n". QTextStream leaves one "\r"
+// on each line, which used to become part of the last column's name (numSV
+// in a FlySight 1 file) and hide that column. Both formats import exactly as
+// their LF twins do.
+void ImporterTest::doubledCarriageReturns()
+{
+    DataImporter importer;
+
+    // FlySight 1: the last column is numSV, the one the stray "\r" attached to.
+    Fs1FileBuilder fs1;
+    fs1.columns({"time", "lat", "lon", "hMSL", "velN", "velE", "velD",
+                 "hAcc", "vAcc", "sAcc", "heading", "cAcc", "gpsFix", "numSV"})
+       .units({"", "(deg)", "(deg)", "(m)", "(m/s)", "(m/s)", "(m/s)",
+               "(m)", "(m)", "(m/s)", "(deg)", "(deg)", "", ""})
+       .row("2024-01-01T12:00:00.00Z,45.5,-73.25,4000.5,10,-20,5,1.5,2.5,0.25,296.5,1.25,3,12")
+       .row("2024-01-01T12:00:00.20Z,45.5001,-73.2501,3999.5,10.5,-20.5,5.5,1.5,2.5,0.25,297.5,1.25,3,13");
+    const QByteArray fs1Bytes = fs1.toBytes().replace("\n", "\r\r\n");
+    QVERIFY(fs1Bytes.endsWith(",3,13\r\r\n"));
+
+    SessionData fs1Lf;
+    QVERIFY(importer.readFile(writeTemp(fs1.toBytes()), fs1Lf));
+    SessionData fs1Doubled;
+    QVERIFY2(importer.readFile(writeTemp(fs1Bytes), fs1Doubled), qPrintable(importer.getLastError()));
+
+    QVERIFY(fs1Doubled.sourceData() == fs1Lf.sourceData());
+    QVERIFY(fs1Doubled.measurementKeys("GNSS").contains(QStringLiteral("numSV")));
+    QCOMPARE(fs1Doubled.sourceMeasurement("GNSS", "numSV"), QVector<double>({12.0, 13.0}));
+    QCOMPARE(fs1Doubled.sourceUnit("GNSS", "cAcc"), QStringLiteral("(deg)"));
+    QCOMPARE(fs1Doubled.sourceUnit("GNSS", "numSV"), QString());
+
+    // FlySight 2: the header attributes and the last column of every $COL.
+    SessionData fs2Lf;
+    QVERIFY(importer.readFile(writeTemp(Fixtures::sensorFile().toBytes()), fs2Lf));
+
+    Fs2FileBuilder fs2 = Fixtures::sensorFile();
+    fs2.lineEnding("\r\r\n");
+    QVERIFY(fs2.toBytes().contains("$DATA\r\r\n"));
+    SessionData fs2Doubled;
+    QVERIFY2(importer.readFile(writeTemp(fs2.toBytes()), fs2Doubled), qPrintable(importer.getLastError()));
+
+    QVERIFY(fs2Doubled.sourceData() == fs2Lf.sourceData());
+    QCOMPARE(fs2Doubled.attributeKeys(), fs2Lf.attributeKeys());
+    QCOMPARE(fs2Doubled.getAttribute("DEVICE_ID").toString(), QStringLiteral("test-device"));
+    QCOMPARE(fs2Doubled.sourceMeasurement("IMU", "temperature"), QVector<double>({40.0}));
 }
 
 void ImporterTest::existingErrorsUnchanged()
