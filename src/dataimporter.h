@@ -62,7 +62,8 @@ public:
     /// as a new session keeps its own `_` values), in this order: SESSION_ID
     /// (the synthesized match id, when none was recorded), DEVICE_ID (from
     /// FLYSIGHT.TXT above file.filePath, else SessionKeys::DeviceIdUnknown;
-    /// skipped entirely when file.filePath is empty), _DESCRIPTION,
+    /// skipped entirely when file.filePath is empty), _DESCRIPTION (from
+    /// file.filePath and, for a folder import, file.importFolder),
     /// _IMPORT_TIME, _JUMPER_MASS / _PLANFORM_AREA,
     /// _GROUND_ELEV when the ground reference mode is "Fixed", the
     /// orientation of the Import preferences when one is set, and the Compute
@@ -128,7 +129,15 @@ private:
     // Default sensor ID for FS1 files
     static constexpr char DefaultSensorId[] = "GNSS";
 
-    static QString getDescription(const QString& fileName);
+    // The description of a session a file creates. A file chosen by itself
+    // (importFolder empty, or the file not beneath it) is described by the
+    // device layout: its base name when that is a device name (NN-NN-NN),
+    // preceded by every folder above it that is one. A file found by importing
+    // a folder is described by every folder between that folder and the file,
+    // then its base name unless it is TRACK.CSV or SENSOR.CSV, preceded by the
+    // chosen folder and those above it for as long as they are device names.
+    // Where that leaves nothing, the description is the file name.
+    static QString getDescription(const QString& fileName, const QString& importFolder);
 };
 
 } // namespace FlySight

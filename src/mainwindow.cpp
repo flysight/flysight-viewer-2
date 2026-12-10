@@ -583,8 +583,9 @@ void MainWindow::on_action_ImportFolder_triggered()
         return;
     }
 
-    // Call the helper function
-    importFiles(filesToImport, filesToImport.size() > 5, selectedDir);
+    // The chosen folder is passed twice: failures are listed relative to it,
+    // and the new sessions are described by their path beneath it.
+    importFiles(filesToImport, filesToImport.size() > 5, selectedDir, selectedDir);
 }
 
 void MainWindow::on_action_ImportVideo_triggered()
@@ -632,7 +633,8 @@ void MainWindow::on_action_ImportVideo_triggered()
 void MainWindow::importFiles(
     const QStringList &fileNames,
     bool showProgress,
-    const QString &baseDir
+    const QString &baseDir,
+    const QString &importFolder
     )
 {
     if (fileNames.isEmpty()) {
@@ -650,10 +652,10 @@ void MainWindow::importFiles(
         result = SessionImport::importFiles(*model, fileNames, [&progressDialog](int current, int /*total*/) {
             progressDialog.setValue(current);
             return !progressDialog.wasCanceled();
-        });
+        }, importFolder);
         progressDialog.setValue(fileNames.size());
     } else {
-        result = SessionImport::importFiles(*model, fileNames);
+        result = SessionImport::importFiles(*model, fileNames, {}, importFolder);
     }
 
     // Make imported sessions visible; optionally hide all others. A session

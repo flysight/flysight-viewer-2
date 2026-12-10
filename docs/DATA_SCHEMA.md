@@ -306,6 +306,39 @@ Import-time defaults (`_DESCRIPTION`, `_IMPORT_TIME`, `_JUMPER_MASS`,
 `DEVICE_ID` when the file records none) are applied only when a session is
 created. A merge never applies them.
 
+The description (`_DESCRIPTION`) is taken from where the file was found, and
+depends on how it was chosen. A device name below is a name of the form
+`NN-NN-NN`: the `YY-MM-DD` and `HH-MM-SS` a FlySight gives its folders and, on
+a FlySight 1, its files.
+
+- **A file chosen by itself** (Import, or dropped on the window) is described
+  by the device layout alone: its name without the suffix when that is a
+  device name, preceded by every folder above it that is one.
+  `.../24-09-05/11-17-12/TRACK.CSV` and `.../24-09-05/11-17-12.CSV` are both
+  `24-09-05/11-17-12`.
+- **A file found by Import Folder** is described by its path beneath the
+  chosen folder, because choosing a folder says that its sub-folders mean
+  something: every folder between the chosen one and the file, then the
+  file's name without its last suffix. `TRACK.CSV` and `SENSOR.CSV` add no
+  name: they are the two files of one recording, and it is described the same
+  whichever is read first. The chosen folder itself, and the folders above
+  it, are added in front for as long as they are device names, so choosing a
+  date or a time folder gives no less than choosing a file inside it.
+
+  | Chosen folder | File | Description |
+  | --- | --- | --- |
+  | `a` | `a/b/c/24-09-05/11-17-12/TRACK.CSV` | `b/c/24-09-05/11-17-12` |
+  | `a` | `a/b/24-09-05/11-17-12.CSV` | `b/24-09-05/11-17-12` |
+  | `a` | `a/jumps/x.csv` | `jumps/x` |
+  | `a` | `a/x.csv` | `x` |
+  | `a/24-09-05` | `a/24-09-05/11-17-12/TRACK.CSV` | `24-09-05/11-17-12` |
+
+Where either rule leaves nothing, the description is the file name with its
+suffix (`x.csv`). Like every import-time default it is written once: a
+recording already in the logbook keeps the description it has when its files
+are imported again, by either route, and a file that carries a `_DESCRIPTION`
+keeps its own.
+
 Wind (`_WIND_N`, `_WIND_E`) is not written at import. A session without stored
 wind reads zero from a constant default calculation (`docs/CALCULATIONS.md`
 section 5), and a file that carries wind keeps it.

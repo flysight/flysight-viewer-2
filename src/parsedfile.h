@@ -7,13 +7,17 @@
 
 namespace FlySight {
 
-/// What one imported file says, and nothing else: the recorded header
-/// attributes and the source data exactly as parsed. Viewer's import-time
-/// defaults are NOT part of it; they are applied by
+/// What one imported file says, and where the import found it, and nothing
+/// else: the recorded header attributes and the source data exactly as parsed.
+/// Viewer's import-time defaults are NOT part of it; they are applied by
 /// DataImporter::applyCreationDefaults(), and only when the model decides that
 /// the file creates a new session (a merge never applies them).
 struct ParsedFile {
     QString     filePath;                       ///< empty for sessions built in memory
+    /// The folder the user chose when the file was found by importing a
+    /// folder; empty for a file chosen by itself. It decides how far up the
+    /// path a new session's description reaches (DataImporter).
+    QString     importFolder;
     SessionData data;                           ///< recorded header attributes + source data, exactly as parsed
     /// Match id: the recorded SESSION_ID, else the MD5 (lower-case hex) of the
     /// file bytes. The synthesized id is never written into `data`.

@@ -157,8 +157,11 @@ private:
     static void registerBuiltInPlots();
     static void registerBuiltInMarkers();
 
-    // Helper function for importing files
-    void importFiles(const QStringList &fileNames, bool showProgress, const QString &baseDir = QString());
+    // Helper function for importing files. baseDir is what failures are listed
+    // relative to; importFolder is given only by a folder import, and is what
+    // the new sessions' descriptions are relative to.
+    void importFiles(const QStringList &fileNames, bool showProgress, const QString &baseDir = QString(),
+                     const QString &importFolder = QString());
 
     // Handle dropped URLs (shared by dropEvent and VideoWidget signal)
     void handleDroppedUrls(const QList<QUrl> &urls);

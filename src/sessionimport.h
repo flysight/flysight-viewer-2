@@ -27,8 +27,13 @@ struct BatchResult {
 
 /// progress(i, total) is called before file i is parsed; returning false
 /// cancels: files not yet parsed are neither imported nor reported. May be empty.
+/// importFolder is the folder the user chose when the files were found by
+/// importing a folder, and empty when they were chosen one by one: a session
+/// the batch creates is described by its path beneath that folder
+/// (ParsedFile::importFolder).
 BatchResult importFiles(SessionModel &model, const QStringList &filePaths,
-                        const std::function<bool(int, int)> &progress = {});
+                        const std::function<bool(int, int)> &progress = {},
+                        const QString &importFolder = QString());
 
 /// Text for the existing import-failure warning box; empty when there are no
 /// failures. A reason (MergeResult::error) only one file has is one line,

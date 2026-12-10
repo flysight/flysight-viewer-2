@@ -86,8 +86,13 @@ private slots:
     void failureMessageEmpty();
     void failureMessageWithoutBaseDir();
     void mergeFailureReachesMessage();
+    void folderImportDescribesByThePath();
 
 private:
+    // The stored description of the session with this id; "<none>" when the
+    // model has no such loaded session.
+    QString description(const QString &sessionId) const;
+
     std::unique_ptr<SessionModel> m_model;
 };
 
@@ -113,6 +118,14 @@ void ImportBatchTest::init()
 void ImportBatchTest::cleanup()
 {
     m_model.reset();
+}
+
+QString ImportBatchTest::description(const QString &sessionId) const
+{
+    const int row = m_model->getSessionRow(sessionId);
+    if (row < 0 || !m_model->rowAt(row).isLoaded())
+        return QStringLiteral("<none>");
+    return m_model->rowAt(row).session->storedAttribute(QStringLiteral("_DESCRIPTION")).toString();
 }
 
 void ImportBatchTest::resultsKeepInputOrder()
@@ -408,6 +421,54 @@ void ImportBatchTest::mergeFailureReachesMessage()
                             "To replace the session, delete it and re-import its files."));
     QCOMPARE(second.files.first().hint, kReplaceHint);
     QCOMPARE(second.files.first().errorWithHint(), second.files.first().error + QLatin1Char(' ') + kReplaceHint);
+    QVERIFY(waitForIdle(*m_model));
+}
+
+void ImportBatchTest::folderImportDescribesByThePath()
+{
+    // A club's folder: one FlySight 2 recording of two files under a jumper's
+    // name, and two loose tracks side by side.
+    const QString club = TestEnvironment::instance().newTempDir(QStringLiteral("batch")) + QStringLiteral("/club");
+    QVERIFY(QDir(club).mkpath(QStringLiteral("alice/24-01-01/12-00-00")));
+    QVERIFY(QDir(club).mkpath(QStringLiteral("loose")));
+    const QString sensor = writeBytes(club, QStringLiteral("alice/24-01-01/12-00-00/SENSOR.CSV"),
+                                      Fixtures::sensorFile("recording").toBytes());
+    const QString track = writeBytes(club, QStringLiteral("alice/24-01-01/12-00-00/TRACK.CSV"),
+                                     Fixtures::trackFile("recording").toBytes());
+    const QString x = writeBytes(club, QStringLiteral("loose/x.csv"), Fixtures::trackFile("x").toBytes());
+    const QString y = writeBytes(club, QStringLiteral("loose/y.csv"), Fixtures::trackFile("y").toBytes());
+
+    // Imported as a folder: each new session is described by its path beneath
+    // it, and the recording alike whichever of its files is read first.
+    for (const QStringList &order : {QStringList{sensor, track, x, y}, QStringList{y, x, track, sensor}}) {
+        const SessionImport::BatchResult batch = SessionImport::importFiles(*m_model, order, {}, club);
+        QCOMPARE(batch.failures().size(), 0);
+        QCOMPARE(m_model->rowCount(), 3);
+        QCOMPARE(description(QStringLiteral("recording")), QStringLiteral("alice/24-01-01/12-00-00"));
+        QCOMPARE(description(QStringLiteral("x")), QStringLiteral("loose/x"));
+        QCOMPARE(description(QStringLiteral("y")), QStringLiteral("loose/y"));
+        QVERIFY(waitForIdle(*m_model));
+
+        // The same files chosen one by one merge into the sessions they
+        // already are: a description is written only when a session is created.
+        const SessionImport::BatchResult again = SessionImport::importFiles(*m_model, order);
+        QCOMPARE(again.failures().size(), 0);
+        QCOMPARE(m_model->rowCount(), 3);
+        QCOMPARE(description(QStringLiteral("recording")), QStringLiteral("alice/24-01-01/12-00-00"));
+        QCOMPARE(description(QStringLiteral("x")), QStringLiteral("loose/x"));
+        QVERIFY(waitForIdle(*m_model));
+
+        // A fresh logbook and model for the other order
+        cleanup();
+        init();
+    }
+
+    // Chosen one by one into an empty logbook: the device layout alone
+    const SessionImport::BatchResult alone = SessionImport::importFiles(*m_model, {sensor, track, x, y});
+    QCOMPARE(alone.failures().size(), 0);
+    QCOMPARE(description(QStringLiteral("recording")), QStringLiteral("24-01-01/12-00-00"));
+    QCOMPARE(description(QStringLiteral("x")), QStringLiteral("x.csv"));
+    QCOMPARE(description(QStringLiteral("y")), QStringLiteral("y.csv"));
     QVERIFY(waitForIdle(*m_model));
 }
 

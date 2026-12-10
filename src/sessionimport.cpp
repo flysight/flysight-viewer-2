@@ -32,7 +32,8 @@ QList<MergeResult> BatchResult::failures() const
 }
 
 BatchResult importFiles(SessionModel &model, const QStringList &filePaths,
-                        const std::function<bool(int, int)> &progress)
+                        const std::function<bool(int, int)> &progress,
+                        const QString &importFolder)
 {
     BatchResult batch;
 
@@ -52,6 +53,7 @@ BatchResult importFiles(SessionModel &model, const QStringList &filePaths,
         DataImporter importer;
         ParsedFile file;
         if (importer.parseFile(filePath, file)) {
+            file.importFolder = importFolder;
             parsedSlots.append(int(batch.files.size()));
             batch.files.append(MergeResult());
             parsed.append(std::move(file));

@@ -107,6 +107,8 @@ private slots:
     void parseFailureLeavesResultEmpty();
     void creationDefaultsOnlyFillAbsent();
     void creationDefaultsDeviceId();
+    void descriptionFromThePath_data();
+    void descriptionFromThePath();
     void fixedGroundElevationOnlyInFixedMode();
     void orientationFromThePreference();
     void computeFromThePreference_data();
@@ -1075,6 +1077,82 @@ void ImporterTest::creationDefaultsDeviceId()
         DataImporter::applyCreationDefaults(file, session);
         QVERIFY(!session.hasStoredAttribute("DEVICE_ID"));
     }
+}
+
+void ImporterTest::descriptionFromThePath_data()
+{
+    // Paths beneath one temp folder; "" as the import folder is a file chosen
+    // by itself. The rule reads names only, so nothing is written to disk.
+    QTest::addColumn<QString>("filePath");
+    QTest::addColumn<QString>("importFolder");
+    QTest::addColumn<QString>("expected");
+
+    const auto row = [](const char *name, const char *file, const char *folder, const char *expected) {
+        QTest::newRow(name) << QString::fromLatin1(file) << QString::fromLatin1(folder)
+                            << QString::fromLatin1(expected);
+    };
+
+    // A file chosen by itself: the device layout alone, as it always was
+    row("alone: FlySight 2 recording", "a/b/24-09-05/11-17-12/TRACK.CSV", "", "24-09-05/11-17-12");
+    row("alone: FlySight 1 file", "a/b/24-09-05/11-17-12.CSV", "", "24-09-05/11-17-12");
+    row("alone: another file in a date folder", "a/24-09-05/x.csv", "", "24-09-05");
+    row("alone: no device names", "a/jumps/x.csv", "", "x.csv");
+
+    // A folder import: every folder beneath the chosen one
+    row("folder: FlySight 2 track", "a/b/c/24-09-05/11-17-12/TRACK.CSV", "a", "b/c/24-09-05/11-17-12");
+    row("folder: FlySight 2 sensor", "a/b/c/24-09-05/11-17-12/SENSOR.CSV", "a", "b/c/24-09-05/11-17-12");
+    row("folder: recording file in lower case", "a/b/c/24-09-05/11-17-12/sensor.csv", "a",
+        "b/c/24-09-05/11-17-12");
+    row("folder: FlySight 1 file", "a/b/24-09-05/11-17-12.CSV", "a", "b/24-09-05/11-17-12");
+    row("folder: named folders only", "a/b/c/d/TRACK.CSV", "a", "b/c/d");
+    row("folder: a trailing separator on the folder", "a/b/c/d/TRACK.CSV", "a/", "b/c/d");
+
+    // Any other file adds its name, which is what tells neighbours apart
+    row("folder: neighbour x", "a/jumps/x.csv", "a", "jumps/x");
+    row("folder: neighbour y", "a/jumps/y.csv", "a", "jumps/y");
+    row("folder: a file directly in it", "a/x.csv", "a", "x");
+    row("folder: only the last suffix goes", "a/jumps/my.track.csv", "a", "jumps/my.track");
+    row("folder: another file in a date folder", "a/24-09-05/x.csv", "a", "24-09-05/x");
+
+    // Nothing beneath and nothing to name: the file name, as for a file alone
+    row("folder: a recording file directly in it", "a/TRACK.CSV", "a", "TRACK.CSV");
+
+    // Choosing a date or a time folder loses nothing a file inside would give
+    row("folder: the date folder chosen", "a/24-09-05/11-17-12/TRACK.CSV", "a/24-09-05", "24-09-05/11-17-12");
+    row("folder: the time folder chosen", "a/24-09-05/11-17-12/TRACK.CSV", "a/24-09-05/11-17-12",
+        "24-09-05/11-17-12");
+    row("folder: the date folder chosen, a named folder beneath", "a/24-09-05/x/11-17-12/TRACK.CSV",
+        "a/24-09-05", "24-09-05/x/11-17-12");
+    row("folder: the date folder chosen, FlySight 1", "a/24-09-05/11-17-12.CSV", "a/24-09-05",
+        "24-09-05/11-17-12");
+
+    // A file that is not beneath the folder is a file chosen by itself
+    row("folder: a file elsewhere", "a/24-09-05/11-17-12/TRACK.CSV", "other", "24-09-05/11-17-12");
+    row("folder: a file beside a folder of a longer name", "ab/x.csv", "a", "x.csv");
+}
+
+void ImporterTest::descriptionFromThePath()
+{
+    QFETCH(QString, filePath);
+    QFETCH(QString, importFolder);
+    QFETCH(QString, expected);
+
+    static const QString root = TestEnvironment::instance().newTempDir(QStringLiteral("description"));
+
+    ParsedFile file;
+    file.filePath = root + QLatin1Char('/') + filePath;
+    if (!importFolder.isEmpty())
+        file.importFolder = root + QLatin1Char('/') + importFolder;
+
+    SessionData session;
+    DataImporter::applyCreationDefaults(file, session);
+    QCOMPARE(session.storedAttribute("_DESCRIPTION").toString(), expected);
+
+    // A description the file carries is kept, whichever way it was found
+    SessionData described;
+    described.setAttribute("_DESCRIPTION", QStringLiteral("kept"));
+    DataImporter::applyCreationDefaults(file, described);
+    QCOMPARE(described.storedAttribute("_DESCRIPTION").toString(), QStringLiteral("kept"));
 }
 
 void ImporterTest::fixedGroundElevationOnlyInFixedMode()

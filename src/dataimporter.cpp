@@ -229,10 +229,11 @@ void DataImporter::applyCreationDefaults(const ParsedFile& file, SessionData& se
                              deviceId.isEmpty() ? QString::fromLatin1(SessionKeys::DeviceIdUnknown) : deviceId);
     }
 
-    // 3. Description from the file's place in the device folder layout
+    // 3. Description from the file's place in the device folder layout and,
+    //    for a file found by importing a folder, beneath that folder
     if (!session.hasStoredAttribute(SessionKeys::Description)) {
         session.setAttribute(SessionKeys::Description,
-                             CsvFormat::singleLine(getDescription(file.filePath)));
+                             CsvFormat::singleLine(getDescription(file.filePath, file.importFolder)));
     }
 
     // 4. Import time
@@ -658,40 +659,56 @@ QString DataImporter::getLastError() const {
     return m_lastError;
 }
 
-QString DataImporter::getDescription(const QString& fileName)
+QString DataImporter::getDescription(const QString& fileName, const QString& importFolder)
 {
-    QString description;
+    // YY-MM-DD and HH-MM-SS: the names a FlySight gives its folders and, on a
+    // FlySight 1, its files
+    static const QRegularExpression deviceName(QStringLiteral("^\\d{2}-\\d{2}-\\d{2}$"));
 
-    QFileInfo fileInfo(fileName);
-    QDir parentDir = fileInfo.dir();
+    // The rule reads names only, never the disk
+    const QFileInfo fileInfo(fileName);
+    const QString filePath = QDir::cleanPath(fileInfo.absoluteFilePath());
 
-    QString baseName = fileInfo.baseName();
-    QString parentName = parentDir.dirName();
+    QStringList parts;      // the description, outermost first
+    QStringList above;      // the folders above what `parts` covers, outermost first
 
-    // Declare the regular expression as static to avoid recompiling it on each function call
-    static const QRegularExpression timePattern("^\\d{2}-\\d{2}-\\d{2}$", QRegularExpression::CaseInsensitiveOption);
+    const QString beneath = importFolder.isEmpty() ? QString() : QDir(importFolder).relativeFilePath(filePath);
+    const bool inImportFolder = !beneath.isEmpty() && QDir::isRelativePath(beneath)
+                                && beneath != QLatin1String("..") && !beneath.startsWith(QLatin1String("../"));
+    if (inImportFolder) {
+        // Importing a folder says that its sub-folders mean something: every
+        // folder between the chosen one and the file is named.
+        parts = beneath.split(QLatin1Char('/'));
+        parts.removeLast();
 
-    if (timePattern.match(baseName).hasMatch()) {
-        description = baseName;
-    }
-
-    while (timePattern.match(parentName).hasMatch()) {
-        if (!description.isEmpty()) {
-            description = QString("/") + description;
+        // TRACK.CSV and SENSOR.CSV are the two files of one recording and
+        // merge into one session, which whichever is read first creates: its
+        // description must not depend on that order, so neither file is
+        // named. Any other file is one recording among its neighbours, and
+        // its name is what tells them apart.
+        const QString name = fileInfo.fileName();
+        if (name.compare(QLatin1String("TRACK.CSV"), Qt::CaseInsensitive) != 0
+            && name.compare(QLatin1String("SENSOR.CSV"), Qt::CaseInsensitive) != 0) {
+            parts.append(fileInfo.completeBaseName());
         }
 
-        // Add folder name to description
-        description = parentName + description;
+        above = QDir::cleanPath(QDir(importFolder).absolutePath()).split(QLatin1Char('/'));
+    } else {
+        // A file chosen by itself is named by the device layout alone
+        if (deviceName.match(fileInfo.baseName()).hasMatch())
+            parts.append(fileInfo.baseName());
 
-        parentDir.cdUp();
-        parentName = parentDir.dirName();
+        above = filePath.split(QLatin1Char('/'));
+        above.removeLast();
     }
 
-    if (description.isEmpty()) {
-        description = fileInfo.fileName();
-    }
+    // Upwards for as long as the folders are the device's own, so that
+    // choosing a date or a time folder itself loses nothing that choosing a
+    // file inside it would have given.
+    while (!above.isEmpty() && deviceName.match(above.last()).hasMatch())
+        parts.prepend(above.takeLast());
 
-    return description;
+    return parts.isEmpty() ? fileInfo.fileName() : parts.join(QLatin1Char('/'));
 }
 
 } // namespace FlySight
